@@ -1282,7 +1282,7 @@ select option { background: var(--bg2); color: var(--cream); }
   <div class="splash-title">Principauté<br>de Cordemais</div>
   <div class="splash-sep"></div>
   <div class="splash-sub">Gestion apicole</div>
-  <div class="splash-version">v3.3.8</div>
+  <div class="splash-version">v3.3.9</div>
   <div class="splash-dots" id="splash-dots">
     <div class="splash-dot"></div>
     <div class="splash-dot"></div>
@@ -1445,7 +1445,7 @@ select option { background: var(--bg2); color: var(--cream); }
       <span class="nav-icon" style="display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.22 4.22l1.42 1.42M14.36 14.36l1.42 1.42M4.22 15.78l1.42-1.42M14.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
       <span class="nav-label">Réglages</span>
     </button>
-    <div style="position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--text-muted);opacity:.4;pointer-events:none;letter-spacing:.3px">v3.3.8</div>
+    <div style="position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--text-muted);opacity:.4;pointer-events:none;letter-spacing:.3px">v3.3.9</div>
   </nav>
 
 </div><!-- /app -->
@@ -1684,7 +1684,7 @@ const OLD_CLOUD_URL_PART = 'qndrbwiutjmxfbeppwgf.supabase.co';
   };
 })();
 
-const APP_VERSION = '3.3.8';
+const APP_VERSION = '3.3.9';
 
 // Splash screen — se ferme uniquement via le bouton CTA
 function hideSplash() {
@@ -4988,7 +4988,7 @@ function renderStock() {
         </div>
         <div class="form-group">
           <label class="field-label">Conditionnement</label>
-          <select id="f-stock-pot">
+          <select id="f-stock-pot" onchange="autoContenancePot(this.value)">
             ${getListes().type_pot.map(v=>`<option>${v}</option>`).join('')}
           </select>
         </div>
@@ -4996,7 +4996,7 @@ function renderStock() {
       <div class="form-row">
         <div class="form-group">
           <label class="field-label">Contenance</label>
-          <input type="number" id="f-stock-ml" placeholder="500">
+          <input type="number" id="f-stock-ml" placeholder="500" value="${contenancePot(getListes().type_pot[0]) ?? ''}">
         </div>
         <div class="form-group">
           <label class="field-label">Quantité (+ entrée / - sortie)</label>
@@ -5006,7 +5006,10 @@ function renderStock() {
       <div class="form-row">
         <div class="form-group">
           <label class="field-label">Destination</label>
-          <input type="text" id="f-stock-dest" placeholder="Entrée en stock, client...">
+          <select id="f-stock-dest">
+            <option value="">— Choisir —</option>
+            ${getDestinations().map(v=>`<option>${v}</option>`).join('')}
+          </select>
         </div>
         <div class="form-group">
           <label class="field-label">PVU TTC (€)</label>
@@ -5058,7 +5061,7 @@ function editStock(id) {
   document.getElementById('f-stock-pot').value = c.type_pot || '';
   document.getElementById('f-stock-ml').value = c.contenance_ml || '';
   document.getElementById('f-stock-qte').value = c.quantite || '';
-  document.getElementById('f-stock-dest').value = c.destination || '';
+  document.getElementById('f-stock-dest').value = canonDestination(c.destination) || '';
   document.getElementById('f-stock-pvu').value = c.pvu_ttc || '';
   document.getElementById('stock-form-title').textContent = '✏️ Modifier l\'opération';
   document.getElementById('btn-stock-cancel').style.display = '';
@@ -5074,7 +5077,7 @@ function cancelEditStock() {
   document.getElementById('f-stock-qte').value = '';
   document.getElementById('f-stock-dest').value = '';
   document.getElementById('f-stock-pvu').value = '';
-  document.getElementById('f-stock-ml').value = '';
+  document.getElementById('f-stock-ml').value = contenancePot(document.getElementById('f-stock-pot').value) ?? '';
 }
 
 function deleteStock(id) {
@@ -5094,6 +5097,65 @@ function deleteStock(id) {
       renderStock();
     } catch(e) { toast('Erreur : ' + e.message, 'err'); }
   }, 'Supprimer');
+}
+
+// Contenance par défaut selon le conditionnement
+const CONTENANCE_POT = { 'verre': 500, 'sachet 170 g': 170, '75 cl verre': 75, 'pot en verre 500 g': 500 };
+function contenancePot(val) {
+  const k = (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return CONTENANCE_POT[k];
+}
+function autoContenancePot(val) {
+  const ml = contenancePot(val);
+  if (ml !== undefined) document.getElementById('f-stock-ml').value = ml;
+}
+
+// Destinations : liste paramétrable + valeurs déjà saisies, dédoublonnées
+// (casse, accents, espaces, ponctuation et fautes de frappe d'une lettre)
+function normDestination(v) {
+  return (v || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function _destDist1(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+  let i = 0, j = 0, diff = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++diff > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return diff + (a.length - i) + (b.length - j) <= 1;
+}
+function _destGroups() {
+  const groups = []; // { key, label, count, fixed }
+  const add = (v, fixed) => {
+    const lbl = (v || '').trim();
+    const k = normDestination(lbl);
+    if (!k) return;
+    let g = groups.find(x => _destDist1(x.key, k));
+    if (!g) { g = { key: k, variants: {}, fixed: null }; groups.push(g); }
+    if (fixed) g.fixed = lbl;
+    else g.variants[lbl] = (g.variants[lbl] || 0) + 1;
+  };
+  (getListes().destination || []).forEach(v => add(v, true));
+  (DB.conditionnements || []).forEach(c => add(c.destination, false));
+  groups.forEach(g => {
+    if (g.fixed) { g.label = g.fixed; return; }
+    // variante la plus utilisée ; à égalité, avec majuscule puis avec accents
+    g.label = Object.entries(g.variants).sort((a, b) =>
+      b[1] - a[1] || (/^[A-ZÀ-Ý]/.test(b[0]) - /^[A-ZÀ-Ý]/.test(a[0])) || (/[À-ÿ]/.test(b[0]) - /[À-ÿ]/.test(a[0])) || a[0].localeCompare(b[0], 'fr'))[0][0];
+  });
+  return groups;
+}
+function getDestinations() {
+  return _destGroups().map(g => g.label).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+function canonDestination(v) {
+  const k = normDestination(v);
+  if (!k) return '';
+  const g = _destGroups().find(x => _destDist1(x.key, k));
+  return g ? g.label : (v || '').trim();
 }
 
 async function saveStock() {
@@ -5706,6 +5768,7 @@ const LISTES_DEFAULT = {
   type_action:     ['Remérage','Division','Essaimage','Orpheline','Transhumance','Achat essaim hiverné','Essaim récupéré (du rucher)','Implentation reine','Marquage de la reine','Visite avec BG','Cadre à mâles','Cadre à mâles (Ajout)','Cadre à mâles (Retrait)','1 cadre','2 cadres','3 cadres','Ajout 1 cadre couvain (division)','Ajout 3 cadres couvain (division)','Ajout 1 cadre bouffe (division)','Retrait 1 cadre couvain (divison)','Retrait 3 cadres couvain (Division)','Retrait 1 cadre bouffe (division)','Retraiit 1 cadre (serrage)','1 cadre (desserrage)','Mise en place portes anti-frelons','Retrait de la porte'],
   variete_miel:    ['Toutes fleurs','Châtaigner','Bonbons','Hydromel'],
   type_pot:        ['Verre','Sachet 170 g','75 Cl Verre','Pot en verre 500 g'],
+  destination:     ['Entrée en stock'],
   hausse_ref:      ['H01','H02','H03','H04','H05','H06','H07','H08'],
 };
 const LISTES_KEY = 'ruches_listes';
@@ -5728,6 +5791,7 @@ function renderParamListes() {
     type_action:     'Actions rucher',
     variete_miel:    'Produits',
     type_pot:        'Conditionnements',
+    destination:     'Destinations',
     hausse_ref:      'Références hausses',
   };
   return Object.entries(LABELS).map(([key, label]) => {
@@ -8037,4 +8101,4 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 </body>
-</html
+</html>
